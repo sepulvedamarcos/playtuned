@@ -16,3 +16,7 @@ def format_track_count(count: int) -> str:
 
 def format_album_count(count: int) -> str:
     return "1 álbum" if count == 1 else f"{count} álbumes"
+
+
+def format_artist_count(count: int) -> str:
+    return "1 artista" if count == 1 else f"{count} artistas"

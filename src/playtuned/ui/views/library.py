@@ -23,6 +23,27 @@ TAB_LABELS = ("Artistas", "Álbumes", "Canciones", "Año")
 
 
 def library_tabs(snapshot: LibrarySnapshot) -> ft.Tabs:
+    """Pestañas armadas de una vez a partir de una foto completa."""
+    return tabs_from_controls(
+        artists=artist_grid(snapshot.artists),
+        albums=album_grid(snapshot.albums),
+        tracks=track_list(snapshot.tracks),
+        years=year_list(snapshot.years),
+    )
+
+
+def tabs_from_controls(
+    *,
+    artists: ft.Control,
+    albums: ft.Control,
+    tracks: ft.Control,
+    years: ft.Control,
+) -> ft.Tabs:
+    """Ensambla las cuatro pestañas a partir de controles ya construidos.
+
+    Separar el ensamblado del contenido permite que la app mute las grillas
+    a medida que el escáner entrega resultados sin rehacer las pestañas.
+    """
     return ft.Tabs(
         key="library-tabs",
         length=len(TAB_LABELS),
@@ -32,21 +53,15 @@ def library_tabs(snapshot: LibrarySnapshot) -> ft.Tabs:
             spacing=0,
             controls=[
                 ft.TabBar(tabs=[ft.Tab(label=label) for label in TAB_LABELS]),
-                ft.TabBarView(
-                    expand=True,
-                    controls=[
-                        artist_grid(snapshot.artists),
-                        album_grid(snapshot.albums),
-                        track_list(snapshot.tracks),
-                        year_list(snapshot.years),
-                    ],
-                ),
+                ft.TabBarView(expand=True, controls=[artists, albums, tracks, years]),
             ],
         ),
     )
 
 
-def album_grid(albums: tuple[AlbumSummary, ...]) -> ft.GridView:
+def album_grid(
+    albums: tuple[AlbumSummary, ...], *, empty_message: str | None = "Sin álbumes todavía"
+) -> ft.GridView:
     """`build_controls_on_demand` viene en True: con 18k álbumes sólo se
     construyen las tarjetas visibles."""
     return ft.GridView(
@@ -56,11 +71,13 @@ def album_grid(albums: tuple[AlbumSummary, ...]) -> ft.GridView:
         spacing=GAP,
         run_spacing=GAP,
         padding=GAP,
-        controls=[album_card(album) for album in albums] or [_empty("Sin álbumes todavía")],
+        controls=[album_card(album) for album in albums] or _placeholder("albums", empty_message),
     )
 
 
-def artist_grid(artists: tuple[ArtistSummary, ...]) -> ft.GridView:
+def artist_grid(
+    artists: tuple[ArtistSummary, ...], *, empty_message: str | None = "Sin artistas todavía"
+) -> ft.GridView:
     return ft.GridView(
         key="artists-grid",
         expand=True,
@@ -68,31 +85,36 @@ def artist_grid(artists: tuple[ArtistSummary, ...]) -> ft.GridView:
         spacing=GAP,
         run_spacing=GAP,
         padding=GAP,
-        controls=[artist_card(artist) for artist in artists] or [_empty("Sin artistas todavía")],
+        controls=[artist_card(artist) for artist in artists]
+        or _placeholder("artists", empty_message),
     )
 
 
-def track_list(tracks: tuple[TrackSummary, ...]) -> ft.ListView:
+def track_list(
+    tracks: tuple[TrackSummary, ...], *, empty_message: str | None = "Sin canciones todavía"
+) -> ft.ListView:
     return ft.ListView(
         key="tracks-list",
         expand=True,
         spacing=0,
         padding=GAP,
         controls=[track_row(track, index) for index, track in enumerate(tracks)]
-        or [_empty("Sin canciones todavía")],
+        or _placeholder("tracks", empty_message),
     )
 
 
-def year_list(years: tuple[YearGroup, ...]) -> ft.ListView:
+def year_list(
+    years: tuple[YearGroup, ...], *, empty_message: str | None = "Sin años todavía"
+) -> ft.ListView:
     return ft.ListView(
         key="years-list",
         expand=True,
         padding=GAP,
-        controls=[_year_block(group) for group in years] or [_empty("Sin años todavía")],
+        controls=[year_block(group) for group in years] or _placeholder("years", empty_message),
     )
 
 
-def _year_block(group: YearGroup) -> ft.Column:
+def year_block(group: YearGroup) -> ft.Column:
     return ft.Column(
         key=f"year-{group.label}",
         spacing=GAP,
@@ -117,5 +139,9 @@ def _year_block(group: YearGroup) -> ft.Column:
     )
 
 
-def _empty(message: str) -> ft.Text:
-    return ft.Text(message, size=13, color=muted(0.5))
+def _placeholder(section: str, message: str | None) -> list[ft.Control]:
+    """El placeholder se marca con `key` para que la vista incremental sepa
+    cuándo reemplazarlo por el primer elemento real."""
+    if message is None:
+        return []
+    return [ft.Text(message, key=f"{section}-empty", size=13, color=muted(0.5))]

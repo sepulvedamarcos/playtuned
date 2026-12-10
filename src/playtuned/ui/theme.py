@@ -18,6 +18,19 @@ BAR_HEIGHT = 88
 STATUS_HEIGHT = 30
 PAGE_PADDING = ft.Padding(left=16, top=12, right=16, bottom=12)
 
+#: Ancho del panel de configuración. Suficiente para una ruta larga sin cortar.
+SETTINGS_PANEL_WIDTH = 420
+
+#: Semillas de acento disponibles en Ajustes. La primera es la de fábrica.
+THEME_SEEDS = ("#4c8bf5", "#e91e63", "#ff9800", "#4caf50", "#9c27b0", "#00bcd4")
+
+#: Etiquetas del selector de modo. Las claves son las que viajan al TOML.
+THEME_MODE_LABELS = {
+    "system": "Sistema",
+    "dark": "Oscuro",
+    "light": "Claro",
+}
+
 #: Paleta de portadas de reserva. Estable por álbum, no aleatoria por sesión.
 _COVER_COLORS = (
     "#2f4858",
@@ -31,8 +44,9 @@ _COVER_COLORS = (
 )
 
 
-def app_theme() -> ft.Theme:
-    return ft.Theme(color_scheme_seed="#4c8bf5", use_material3=True)
+def app_theme(seed: str = THEME_SEEDS[0]) -> ft.Theme:
+    """Tema Material 3 derivado de una semilla de color."""
+    return ft.Theme(color_scheme_seed=seed, use_material3=True)
 
 
 def muted(alpha: float = 0.65) -> ft.Colors:

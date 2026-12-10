@@ -16,6 +16,8 @@ def now_playing_bar(
     duration_ms: int = 0,
     volume: float = 0.8,
     is_playing: bool = False,
+    on_settings=None,
+    on_queue=None,
 ) -> ft.Container:
     """Panel de audio superior. Por ahora sólo dibuja: el motor llega después.
 
@@ -76,6 +78,14 @@ def now_playing_bar(
                     icon=ft.Icons.QUEUE_MUSIC,
                     tooltip="Lista de reproducción",
                     icon_size=20,
+                    on_click=on_queue,
+                ),
+                ft.IconButton(
+                    key="np-settings",
+                    icon=ft.Icons.SETTINGS,
+                    tooltip="Configuración",
+                    icon_size=20,
+                    on_click=on_settings,
                 ),
             ],
         ),
