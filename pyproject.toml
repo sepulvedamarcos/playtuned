@@ -1,3 +1,7 @@
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14"]
+build-backend = "uv_build"
+
 [project]
 name = "playtuned"
 version = "0.1.0"
@@ -28,6 +32,7 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src"]
 
@@ -53,4 +58,16 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = ["E", "F", "I", "UP", "B", "SIM", "TID"]
+
+# La regla de dependencia hecha ejecutable: el centro no conoce los bordes.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"flet".msg = "Dominio/aplicación no conocen el framework: definí un port."
+"flet_audio".msg = "Usá el port de audio, no el control de Flet."
+"mutagen".msg = "Usá el port de metadatos."
+
+[tool.ruff.lint.per-file-ignores]
+"src/main.py" = ["TID251"]
+"src/playtuned/ui/**" = ["TID251"]
+"src/playtuned/adapters/**" = ["TID251"]
+"tests/**" = ["TID251"]
