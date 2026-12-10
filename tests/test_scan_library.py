@@ -1,0 +1,132 @@
+"""Caso de uso de escaneo sobre un adaptador SQLite real y tags falsos."""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from playtuned.adapters.sqlite.connection import connect
+from playtuned.adapters.sqlite.library_repository import SqliteLibraryRepository
+from playtuned.adapters.sqlite.schema import ensure_schema
+from playtuned.application.scan_library import ScanLibrary
+from playtuned.domain.events import (
+    AlbumIndexed,
+    LibraryEvent,
+    ScanFinished,
+    ScanStarted,
+    TrackIndexed,
+)
+from playtuned.domain.models import AudioMetadata
+
+
+class FakeReader:
+    """Lee el `stat` real y devuelve tags inventados pero estables."""
+
+    def read(self, path: Path) -> AudioMetadata | None:
+        try:
+            stats = path.stat()
+        except OSError:
+            return None
+        return AudioMetadata(
+            path=str(path),
+            title=path.stem,
+            artist="Artista",
+            album="Álbum",
+            year=2020,
+            genre=None,
+            track_no=int(path.stem),
+            disc_no=1,
+            duration_ms=120_000,
+            mtime_ns=stats.st_mtime_ns,
+            size_bytes=stats.st_size,
+        )
+
+
+@pytest.fixture
+def environment(
+    tmp_path: Path,
+) -> Iterator[tuple[Path, SqliteLibraryRepository, list[LibraryEvent], ScanLibrary]]:
+    connection = connect(":memory:")
+    ensure_schema(connection)
+    repository = SqliteLibraryRepository(connection)
+    events: list[LibraryEvent] = []
+    scanner = ScanLibrary(FakeReader(), repository, events.append)
+
+    yield tmp_path, repository, events, scanner
+
+    connection.close()
+
+
+def _audio_file(root: Path, name: str) -> Path:
+    path = root / name
+    path.write_bytes(b"audio")
+    stamp = time.time() - 120
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def test_first_scan_indexes_everything(environment) -> None:
+    root, repository, events, scanner = environment
+    _audio_file(root, "01.mp3")
+    _audio_file(root, "02.mp3")
+
+    summary = scanner.run(root)
+
+    assert (summary.added, summary.updated, summary.removed, summary.failed) == (2, 0, 0, 0)
+    assert len(repository.snapshot().tracks) == 2
+    assert any(isinstance(event, ScanStarted) for event in events)
+    assert sum(isinstance(event, TrackIndexed) for event in events) == 2
+    assert sum(isinstance(event, AlbumIndexed) for event in events) == 1
+    assert isinstance(events[-1], ScanFinished)
+
+
+def test_second_scan_skips_unchanged_files(environment) -> None:
+    root, _repository, _events, scanner = environment
+    _audio_file(root, "01.mp3")
+    scanner.run(root)
+
+    summary = scanner.run(root)
+
+    assert (summary.added, summary.updated, summary.removed) == (0, 0, 0)
+
+
+def test_modified_file_is_updated(environment) -> None:
+    root, repository, _events, scanner = environment
+    path = _audio_file(root, "01.mp3")
+    scanner.run(root)
+
+    path.write_bytes(b"audio mas largo")
+    stamp = time.time() - 60
+    os.utime(path, (stamp, stamp))
+
+    summary = scanner.run(root)
+
+    assert summary.updated == 1
+    assert len(repository.snapshot().tracks) == 1
+
+
+def test_deleted_file_is_removed(environment) -> None:
+    root, repository, _events, scanner = environment
+    path = _audio_file(root, "01.mp3")
+    _audio_file(root, "02.mp3")
+    scanner.run(root)
+
+    path.unlink()
+    summary = scanner.run(root)
+
+    assert summary.removed == 1
+    assert [track.title for track in repository.snapshot().tracks] == ["02"]
+
+
+def test_hot_file_is_postponed_to_the_next_sweep(environment) -> None:
+    root, repository, _events, scanner = environment
+    (root / "01.mp3").write_bytes(b"a medio copiar")
+
+    summary = scanner.run(root)
+
+    assert summary.added == 0
+    assert repository.snapshot().tracks == ()

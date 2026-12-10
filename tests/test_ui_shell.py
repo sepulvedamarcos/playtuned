@@ -11,7 +11,8 @@ import flet as ft
 from playtuned.adapters.library.demo_library import demo_snapshot
 from playtuned.domain.models import LibrarySnapshot
 from playtuned.ui.shell import build_shell
-from playtuned.ui.views.library import TAB_LABELS
+from playtuned.ui.views.library import TAB_LABELS, library_tabs
+from playtuned.ui.widgets.status_bar import status_bar
 
 
 def _children(control: ft.Control) -> list[ft.Control]:
@@ -41,8 +42,13 @@ def _find(shell: ft.Control, key: str) -> ft.Control:
     raise AssertionError(f"no existe un control con key='{key}'")
 
 
+def _shell(snapshot: LibrarySnapshot | None = None, *, status: str = ""):
+    snapshot = snapshot or demo_snapshot()
+    return build_shell(tabs=library_tabs(snapshot), status=status_bar(status))
+
+
 def test_shell_has_audio_panel_tabs_and_status() -> None:
-    shell = build_shell(demo_snapshot(), status="indexando")
+    shell = _shell(status="indexando")
 
     assert "app-shell" in _keys(shell)
     assert "np-play" in _keys(shell)
@@ -51,7 +57,7 @@ def test_shell_has_audio_panel_tabs_and_status() -> None:
 
 
 def test_tabs_cover_the_four_library_sections() -> None:
-    tabs = _find(build_shell(demo_snapshot()), "library-tabs")
+    tabs = _find(_shell(), "library-tabs")
 
     assert isinstance(tabs, ft.Tabs)
     assert tabs.length == len(TAB_LABELS)
@@ -63,7 +69,7 @@ def test_tabs_cover_the_four_library_sections() -> None:
 
 def test_every_album_becomes_one_card() -> None:
     snapshot = demo_snapshot()
-    shell = build_shell(snapshot)
+    shell = _shell(snapshot)
 
     album_keys = {key for key in _keys(shell) if key.startswith("album-")}
     assert len(album_keys) == len(snapshot.albums)
@@ -71,14 +77,14 @@ def test_every_album_becomes_one_card() -> None:
 
 def test_every_track_becomes_one_row() -> None:
     snapshot = demo_snapshot()
-    shell = build_shell(snapshot)
+    shell = _shell(snapshot)
 
     track_keys = {key for key in _keys(shell) if key.startswith("track-")}
     assert len(track_keys) == len(snapshot.tracks)
 
 
 def test_empty_library_still_renders_with_placeholders() -> None:
-    shell = build_shell(LibrarySnapshot())
+    shell = _shell(LibrarySnapshot())
 
     albums_grid = _find(shell, "albums-grid")
     assert isinstance(albums_grid, ft.GridView)
@@ -91,14 +97,22 @@ def test_empty_library_still_renders_with_placeholders() -> None:
 
 def test_grid_builds_controls_on_demand() -> None:
     """Con 18k álbumes la UI sólo puede ser viable si no construye todo."""
-    albums_grid = _find(build_shell(demo_snapshot()), "albums-grid")
+    albums_grid = _find(_shell(), "albums-grid")
 
     assert isinstance(albums_grid, ft.GridView)
     assert albums_grid.build_controls_on_demand is True
 
 
-def test_transport_controls_are_present() -> None:
-    keys = _keys(build_shell(demo_snapshot()))
+def test_transport_and_settings_controls_are_present() -> None:
+    keys = _keys(_shell())
 
-    for expected in ("np-prev", "np-play", "np-next", "np-seek", "np-volume", "np-queue"):
+    for expected in (
+        "np-prev",
+        "np-play",
+        "np-next",
+        "np-seek",
+        "np-volume",
+        "np-queue",
+        "np-settings",
+    ):
         assert expected in keys
