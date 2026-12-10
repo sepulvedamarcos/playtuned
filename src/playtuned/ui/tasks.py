@@ -154,9 +154,12 @@ async def _apply(
 
     if finished is not None:
         # La vista incremental no sabe de pistas borradas ni de años: se
-        # recarga desde la base al cerrar el barrido.
+        # recarga desde la base al cerrar el barrido. Si el barrido no cambió
+        # nada, no se reconstruyen 18.000 controles para dejarlos igual.
+        changed = finished.added or finished.updated or finished.removed
         snapshot = await asyncio.to_thread(read_snapshot)
-        view.reload(snapshot)
+        if changed:
+            view.reload(snapshot)
         set_status(status, _snapshot_label(snapshot, finished), busy=False)
 
     page.update()

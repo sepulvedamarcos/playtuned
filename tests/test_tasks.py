@@ -91,3 +91,19 @@ async def test_finished_event_reloads_from_the_database() -> None:
     assert [c.key for c in view.tracks_list.controls] == ["track-1"]
     status_text = next(c for c in status.content.controls if c.key == "status-text")
     assert "1 tema" in status_text.value
+
+
+async def test_unchanged_sweep_does_not_rebuild_the_view() -> None:
+    page = FakePage()
+    view = LibraryView()
+    view.add_track(_track(1))
+    status = status_bar("")
+    before = view.tracks_list.controls[0]
+
+    snapshot = LibrarySnapshot(tracks=(_track(1),))
+    batch = [ScanFinished(added=0, updated=0, removed=0, failed=0, duration_s=0.8)]
+
+    await _apply(page, batch, view, status, lambda: snapshot)
+
+    assert view.tracks_list.controls[0] is before
+    assert page.updates == 1
