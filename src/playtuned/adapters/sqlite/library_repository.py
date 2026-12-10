@@ -60,7 +60,7 @@ class SqliteLibraryRepository:
 
     def upsert(self, metadata: AudioMetadata, root_id: int) -> UpsertResult:
         artist_name = metadata.artist or UNKNOWN_ARTIST
-        artist_id = self._artist_id(artist_name)
+        artist_id, artist_is_new = self._artist_id(artist_name)
         album_id, album_is_new = self._album_id(
             metadata.album or UNKNOWN_ALBUM, artist_id, metadata.year
         )
@@ -115,6 +115,8 @@ class SqliteLibraryRepository:
             track=track,
             album=self._album_summary(album_id),
             album_is_new=album_is_new,
+            artist=self._artist_summary(artist_id),
+            artist_is_new=artist_is_new,
         )
 
     def prune(self, root_id: int, keep: set[str]) -> int:
@@ -194,16 +196,16 @@ class SqliteLibraryRepository:
             """
         )
 
-    def _artist_id(self, name: str) -> int:
+    def _artist_id(self, name: str) -> tuple[int, bool]:
         row = self._db.execute("SELECT id FROM artists WHERE name = ?", (name,)).fetchone()
         if row is not None:
-            return int(row["id"])
+            return int(row["id"]), False
 
         cursor = self._db.execute(
             "INSERT INTO artists (name, sort_name) VALUES (?, ?)",
             (name, _sort_name(name)),
         )
-        return int(cursor.lastrowid)
+        return int(cursor.lastrowid), True
 
     def _album_id(self, title: str, artist_id: int, year: int | None) -> tuple[int, bool]:
         row = self._db.execute(
@@ -242,6 +244,23 @@ class SqliteLibraryRepository:
             year=row["year"],
             cover_path=row["cover_path"],
             track_count=int(row["track_count"]),
+        )
+
+    def _artist_summary(self, artist_id: int) -> ArtistSummary:
+        row = self._db.execute(
+            """
+            SELECT ar.id, ar.name, COUNT(DISTINCT al.id) AS album_count
+            FROM artists ar
+            LEFT JOIN albums al ON al.album_artist_id = ar.id
+            WHERE ar.id = ?
+            GROUP BY ar.id
+            """,
+            (artist_id,),
+        ).fetchone()
+        return ArtistSummary(
+            id=int(row["id"]),
+            name=row["name"],
+            album_count=int(row["album_count"]),
         )
 
     def _album_rows(self) -> list[AlbumSummary]:

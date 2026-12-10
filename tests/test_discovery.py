@@ -61,6 +61,19 @@ def test_old_files_are_not_hot(tmp_path: Path) -> None:
     assert item.is_hot is False
 
 
+def test_walks_artists_and_tracks_in_natural_order(tmp_path: Path) -> None:
+    # Sin orden natural, "10" quedaría antes que "2" y la biblioteca
+    # aparecería desordenada mientras el barrido todavía corre.
+    for name in ("Artista 10/02.mp3", "Artista 2/10.mp3", "Artista 2/2.mp3"):
+        _age(_touch(tmp_path / name))
+
+    found = [
+        Path(item.path).relative_to(tmp_path).as_posix() for item in discover_audio_files(tmp_path)
+    ]
+
+    assert found == ["Artista 2/2.mp3", "Artista 2/10.mp3", "Artista 10/02.mp3"]
+
+
 def test_skips_hidden_directories(tmp_path: Path) -> None:
     _age(_touch(tmp_path / "visible" / "a.mp3"))
     _age(_touch(tmp_path / ".oculto" / "b.mp3"))

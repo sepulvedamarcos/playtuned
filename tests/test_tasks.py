@@ -6,6 +6,7 @@ import queue
 
 from playtuned.domain.events import (
     AlbumIndexed,
+    ArtistIndexed,
     ScanFinished,
     ScanProgress,
     ScanStarted,
@@ -75,6 +76,21 @@ async def test_apply_does_one_update_per_batch() -> None:
 
     assert page.updates == 1
     assert view.tracks_list.controls[0].key == "track-1"
+
+
+async def test_artist_events_fill_the_artists_tab_incrementally() -> None:
+    page = FakePage()
+    view = LibraryView()
+    status = status_bar("")
+
+    batch = [
+        ArtistIndexed(artist=ArtistSummary(id=7, name="Nueva")),
+    ]
+
+    await _apply(page, batch, view, status, lambda: LibrarySnapshot())
+
+    assert view.artists_grid.controls[0].key == "artist-7"
+    assert page.updates == 1
 
 
 async def test_finished_event_reloads_from_the_database() -> None:

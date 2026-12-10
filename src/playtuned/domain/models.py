@@ -96,6 +96,8 @@ class UpsertResult:
     track: TrackSummary
     album: AlbumSummary
     album_is_new: bool
+    artist: ArtistSummary
+    artist_is_new: bool
 
 
 def group_by_year(albums: tuple[AlbumSummary, ...]) -> tuple[YearGroup, ...]:
