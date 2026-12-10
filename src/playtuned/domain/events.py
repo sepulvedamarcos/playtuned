@@ -8,13 +8,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from playtuned.domain.models import AlbumSummary, TrackSummary
+from playtuned.domain.models import AlbumSummary, ArtistSummary, TrackSummary
 
 
 @dataclass(frozen=True, slots=True)
 class ScanStarted:
     root: str
     total_files: int
+
+
+@dataclass(frozen=True, slots=True)
+class ArtistIndexed:
+    artist: ArtistSummary
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,4 +47,6 @@ class ScanFinished:
     duration_s: float
 
 
-LibraryEvent = ScanStarted | TrackIndexed | AlbumIndexed | ScanProgress | ScanFinished
+LibraryEvent = (
+    ScanStarted | ArtistIndexed | TrackIndexed | AlbumIndexed | ScanProgress | ScanFinished
+)

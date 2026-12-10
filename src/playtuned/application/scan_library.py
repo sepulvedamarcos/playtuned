@@ -22,6 +22,7 @@ from pathlib import Path
 from playtuned.application.discovery import DiscoveredFile, discover_audio_files
 from playtuned.domain.events import (
     AlbumIndexed,
+    ArtistIndexed,
     LibraryEvent,
     ScanFinished,
     ScanProgress,
@@ -130,6 +131,10 @@ class ScanLibrary:
             return False
 
         self._emit(TrackIndexed(result.track))
+        if result.artist_is_new:
+            # Sin este evento la pestaña de artistas queda vacía hasta el
+            # reload final, aunque el álbum ya esté visible.
+            self._emit(ArtistIndexed(result.artist))
         if result.album_is_new:
             self._emit(AlbumIndexed(result.album))
         return True

@@ -15,6 +15,7 @@ from playtuned.adapters.sqlite.schema import ensure_schema
 from playtuned.application.scan_library import ScanLibrary
 from playtuned.domain.events import (
     AlbumIndexed,
+    ArtistIndexed,
     LibraryEvent,
     ScanFinished,
     ScanStarted,
@@ -82,6 +83,17 @@ def test_first_scan_indexes_everything(environment) -> None:
     assert sum(isinstance(event, TrackIndexed) for event in events) == 2
     assert sum(isinstance(event, AlbumIndexed) for event in events) == 1
     assert isinstance(events[-1], ScanFinished)
+
+
+def test_artist_is_announced_once_so_the_tab_fills_while_scanning(environment) -> None:
+    root, _repository, events, scanner = environment
+    _audio_file(root, "01.mp3")
+    _audio_file(root, "02.mp3")
+
+    scanner.run(root)
+
+    artists = [event.artist.name for event in events if isinstance(event, ArtistIndexed)]
+    assert artists == ["Artista"]
 
 
 def test_second_scan_skips_unchanged_files(environment) -> None:

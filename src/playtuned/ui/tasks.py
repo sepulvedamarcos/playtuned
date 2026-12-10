@@ -28,6 +28,7 @@ from playtuned.adapters.sqlite.schema import ensure_schema
 from playtuned.application.scan_library import ScanLibrary
 from playtuned.domain.events import (
     AlbumIndexed,
+    ArtistIndexed,
     LibraryEvent,
     ScanFinished,
     ScanProgress,
@@ -141,6 +142,8 @@ async def _apply(
     for event in batch:
         if isinstance(event, TrackIndexed):
             view.add_track(event.track)
+        elif isinstance(event, ArtistIndexed):
+            view.add_artist(event.artist)
         elif isinstance(event, AlbumIndexed):
             view.add_album(event.album)
         elif isinstance(event, ScanStarted):
