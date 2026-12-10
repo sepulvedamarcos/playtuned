@@ -1,0 +1,16 @@
+// Debugger: F4 -> elegir perfil, o ctrl-shift-p -> "debugger: start"
+// Nota: `python src/main.py` arranca la app de escritorio, pero NO hace hot
+// reload. Para el loop de desarrollo normal use la tarea "Flet: run".
+[
+  {
+    "label": "Flet: debug src/main.py",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "program": "$ZED_WORKTREE_ROOT/src/main.py",
+    "cwd": "$ZED_WORKTREE_ROOT/src",
+    "env": {
+      "PYTHONPATH": "$ZED_WORKTREE_ROOT/src"
+    },
+    "justMyCode": false
+  }
+]

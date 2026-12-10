@@ -1,0 +1,43 @@
+// Tareas del proyecto: ctrl-shift-p -> "task: spawn"
+// Rerun rapido con "task: rerun" (reutiliza la terminal y mata la anterior).
+[
+  {
+    "label": "Flet: run (desktop, hot reload)",
+    "command": "uv run flet run -d -r",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": true,
+    "reveal": "always",
+    "save": "all"
+  },
+  {
+    "label": "Flet: run (web)",
+    "command": "uv run flet run -w -d -r",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": true,
+    "reveal": "always",
+    "save": "all"
+  },
+  {
+    "label": "Flet: doctor",
+    "command": "uvx --with flet-cli flet doctor"
+  },
+  {
+    "label": "uv: sync",
+    "command": "uv sync"
+  },
+  {
+    "label": "Tests: pytest",
+    "command": "uv run pytest -q",
+    "hide": "on_success"
+  },
+  {
+    "label": "Lint: ruff check --fix",
+    "command": "uvx ruff check --fix .",
+    "hide": "on_success"
+  },
+  {
+    "label": "Lint: ruff format",
+    "command": "uvx ruff format .",
+    "hide": "on_success"
+  }
+]

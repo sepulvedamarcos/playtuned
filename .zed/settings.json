@@ -1,0 +1,52 @@
+// Configuracion de Zed para ESTE proyecto (se fusiona sobre la global y la pisa).
+// Mantenemos aca lo que es especifico de Python/Flet y dejamos la global limpia.
+{
+  "languages": {
+    "Python": {
+      "language_servers": ["basedpyright", "ruff", "..."],
+      "formatter": {
+        "language_server": {
+          "name": "ruff"
+        }
+      },
+      "code_actions_on_format": {
+        "source.organizeImports.ruff": true
+      },
+      "format_on_save": "on"
+    }
+  },
+  "lsp": {
+    "basedpyright": {
+      "settings": {
+        "basedpyright": {
+          "analysis": {
+            // Los nombres de argumentos en las llamadas son oro en una API
+            // como la de Flet, donde casi todo son kwargs.
+            "inlayHints": {
+              "callArgumentNames": true
+            }
+          }
+        }
+      }
+    },
+    "ruff": {
+      "initialization_options": {
+        "settings": {
+          // El largo de linea lo manda `line-length` de ruff.toml / pyproject.
+          "lineLength": 100
+        }
+      }
+    }
+  },
+  "file_scan_exclusions": [
+    "**/.git",
+    "**/.venv",
+    "**/__pycache__",
+    "**/.flet",
+    "**/.pytest_cache",
+    "**/.ruff_cache",
+    "**/.mypy_cache",
+    "**/build",
+    "**/dist"
+  ]
+}
