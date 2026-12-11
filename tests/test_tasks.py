@@ -109,6 +109,20 @@ async def test_finished_event_reloads_from_the_database() -> None:
     assert "1 tema" in status_text.value
 
 
+async def test_backfilled_covers_alone_trigger_the_final_reload() -> None:
+    page = FakePage()
+    view = LibraryView()
+    view.add_track(_track(1))
+    status = status_bar("")
+
+    snapshot = LibrarySnapshot(tracks=(_track(2),))
+    batch = [ScanFinished(added=0, updated=0, removed=0, failed=0, duration_s=0.8, covers=1)]
+
+    await _apply(page, batch, view, status, lambda: snapshot)
+
+    assert [control.key for control in view.tracks_list.controls] == ["track-2"]
+
+
 async def test_unchanged_sweep_does_not_rebuild_the_view() -> None:
     page = FakePage()
     view = LibraryView()

@@ -10,7 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from playtuned.domain.models import AudioMetadata, LibrarySnapshot, UpsertResult
+from playtuned.domain.models import (
+    AlbumSummary,
+    AudioMetadata,
+    CoverlessAlbum,
+    LibrarySnapshot,
+    UpsertResult,
+)
 
 
 @runtime_checkable
@@ -19,6 +25,10 @@ class LibraryQueryPort(Protocol):
 
     def snapshot(self) -> LibrarySnapshot:
         """Devuelve la biblioteca completa lista para dibujar."""
+        ...
+
+    def albums_without_cover(self) -> tuple[CoverlessAlbum, ...]:
+        """Álbumes a los que nunca se les buscó portada, con una pista de muestra."""
         ...
 
 
@@ -34,12 +44,26 @@ class LibraryWritePort(Protocol):
         """Mapa `ruta -> (mtime_ns, size_bytes)` de lo ya indexado."""
         ...
 
-    def upsert(self, metadata: AudioMetadata, root_id: int) -> UpsertResult:
-        """Inserta o actualiza por ruta. Idempotente."""
+    def upsert(
+        self, metadata: AudioMetadata, root_id: int, cover_path: str | None = None
+    ) -> UpsertResult:
+        """Inserta o actualiza por ruta. Idempotente.
+
+        `cover_path` sólo se escribe en el álbum si todavía no tenía portada:
+        una pista nueva no debe pisar la de un álbum ya dibujado.
+        """
         ...
 
     def prune(self, root_id: int, keep: set[str]) -> int:
         """Borra las pistas de esa carpeta que ya no están en disco."""
+        ...
+
+    def set_cover(self, album_id: int, cover_path: str) -> AlbumSummary:
+        """Guarda la portada de un álbum y devuelve el resumen actualizado."""
+        ...
+
+    def mark_cover_checked(self, album_id: int) -> None:
+        """Marca el álbum como revisado: no tenía imagen embebida."""
         ...
 
 
@@ -49,4 +73,25 @@ class MetadataPort(Protocol):
 
     def read(self, path: Path) -> AudioMetadata | None:
         """Devuelve los metadatos o `None` si el archivo no es legible."""
+        ...
+
+    def cover(self, path: Path) -> bytes | None:
+        """Imagen embebida en el archivo, sin decodificar ni redimensionar."""
+        ...
+
+
+@runtime_checkable
+class CoverStorePort(Protocol):
+    """Cache de portadas en disco.
+
+    `cached` es la vía rápida: si la portada del álbum ya está extraída y
+    achicada, no se vuelve a abrir la imagen embebida del MP3.
+    """
+
+    def cached(self, artist: str, album: str) -> str | None:
+        """Ruta de una portada ya guardada, o `None` si hay que extraerla."""
+        ...
+
+    def store(self, artist: str, album: str, image: bytes) -> str | None:
+        """Achica y guarda la imagen. Devuelve la ruta o `None` si es ilegible."""
         ...

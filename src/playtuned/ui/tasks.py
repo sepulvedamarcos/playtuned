@@ -21,6 +21,7 @@ from pathlib import Path
 
 import flet as ft
 
+from playtuned.adapters.covers.file_store import FileCoverStore
 from playtuned.adapters.metadata.mutagen_reader import MutagenMetadataReader
 from playtuned.adapters.sqlite.connection import connect
 from playtuned.adapters.sqlite.library_repository import SqliteLibraryRepository
@@ -47,7 +48,12 @@ log = logging.getLogger(__name__)
 CONSUMER_TICK_S = 0.15
 
 
-def scan_root(database: Path, root: Path, emit: Callable[[LibraryEvent], None]) -> None:
+def scan_root(
+    database: Path,
+    root: Path,
+    emit: Callable[[LibraryEvent], None],
+    covers_dir: Path,
+) -> None:
     """Corre un barrido completo de una carpeta en el hilo que la llama.
 
     La conexión se abre y se cierra acá: SQLite no permite compartir una
@@ -60,6 +66,7 @@ def scan_root(database: Path, root: Path, emit: Callable[[LibraryEvent], None]) 
             MutagenMetadataReader(),
             SqliteLibraryRepository(connection),
             emit,
+            covers=FileCoverStore(covers_dir),
         )
         scanner.run(root)
     except Exception:
@@ -84,6 +91,7 @@ def forget_stale_roots(database: Path, active_roots: tuple[Path, ...]) -> None:
 async def scanner_loop(
     *,
     database: Path,
+    covers_dir: Path,
     roots: Callable[[], tuple[Path, ...]],
     interval_s: int,
     mailbox: queue.Queue[LibraryEvent],
@@ -104,7 +112,7 @@ async def scanner_loop(
             try:
                 await asyncio.to_thread(forget_stale_roots, database, active)
                 for root in active:
-                    await asyncio.to_thread(scan_root, database, root, mailbox.put)
+                    await asyncio.to_thread(scan_root, database, root, mailbox.put, covers_dir)
             except Exception:
                 log.exception("la ronda de barrido falló")
 
@@ -159,7 +167,7 @@ async def _apply(
         # La vista incremental no sabe de pistas borradas ni de años: se
         # recarga desde la base al cerrar el barrido. Si el barrido no cambió
         # nada, no se reconstruyen 18.000 controles para dejarlos igual.
-        changed = finished.added or finished.updated or finished.removed
+        changed = finished.added or finished.updated or finished.removed or finished.covers
         snapshot = await asyncio.to_thread(read_snapshot)
         if changed:
             view.reload(snapshot)
@@ -178,11 +186,12 @@ def _drain(mailbox: queue.Queue[LibraryEvent]) -> list[LibraryEvent]:
 
 
 def _snapshot_label(snapshot: LibrarySnapshot, finished: ScanFinished) -> str:
-    return (
+    label = (
         f"{format_track_count(len(snapshot.tracks))} · "
         f"{format_album_count(len(snapshot.albums))} · "
         f"{format_artist_count(len(snapshot.artists))} · {finished.duration_s:.1f} s"
     )
+    return f"{label} · {finished.covers} portadas" if finished.covers else label
 
 
 def _short(path: str) -> str:

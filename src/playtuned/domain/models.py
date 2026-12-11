@@ -9,6 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+#: Nombres de reserva cuando el archivo no trae el tag. Viven en el dominio
+#: porque la identidad artista/álbum es la misma en la base y en la caché de
+#: portadas: si cambia una, cambia la otra.
+UNKNOWN_ARTIST = "Desconocido"
+UNKNOWN_ALBUM = "Sin álbum"
+
 
 @dataclass(frozen=True, slots=True)
 class ArtistSummary:
@@ -38,6 +44,20 @@ class TrackSummary:
     path: str
     track_no: int | None = None
     album_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CoverlessAlbum:
+    """Álbum al que todavía no se le buscó portada.
+
+    `sample_path` es una pista representativa: se abre una sola vez por álbum
+    en lugar de releer los tags de las doce pistas que lo componen.
+    """
+
+    id: int
+    title: str
+    artist: str
+    sample_path: str
 
 
 @dataclass(frozen=True, slots=True)

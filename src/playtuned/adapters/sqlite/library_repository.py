@@ -12,17 +12,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from playtuned.domain.models import (
+    UNKNOWN_ALBUM,
+    UNKNOWN_ARTIST,
     AlbumSummary,
     ArtistSummary,
     AudioMetadata,
+    CoverlessAlbum,
     LibrarySnapshot,
     TrackSummary,
     UpsertResult,
     group_by_year,
 )
-
-UNKNOWN_ARTIST = "Desconocido"
-UNKNOWN_ALBUM = "Sin álbum"
 
 
 class SqliteLibraryRepository:
@@ -58,11 +58,13 @@ class SqliteLibraryRepository:
 
     # --------------------------------------------------------------- escritura
 
-    def upsert(self, metadata: AudioMetadata, root_id: int) -> UpsertResult:
+    def upsert(
+        self, metadata: AudioMetadata, root_id: int, cover_path: str | None = None
+    ) -> UpsertResult:
         artist_name = metadata.artist or UNKNOWN_ARTIST
         artist_id, artist_is_new = self._artist_id(artist_name)
         album_id, album_is_new = self._album_id(
-            metadata.album or UNKNOWN_ALBUM, artist_id, metadata.year
+            metadata.album or UNKNOWN_ALBUM, artist_id, metadata.year, cover_path
         )
 
         row = self._db.execute(
@@ -166,6 +168,18 @@ class SqliteLibraryRepository:
         self._db.commit()
         return removed
 
+    def set_cover(self, album_id: int, cover_path: str) -> AlbumSummary:
+        self._db.execute(
+            "UPDATE albums SET cover_path = ?, cover_checked = 1 WHERE id = ?",
+            (cover_path, album_id),
+        )
+        self._db.commit()
+        return self._album_summary(album_id)
+
+    def mark_cover_checked(self, album_id: int) -> None:
+        self._db.execute("UPDATE albums SET cover_checked = 1 WHERE id = ?", (album_id,))
+        self._db.commit()
+
     # ---------------------------------------------------------------- lectura
 
     def snapshot(self) -> LibrarySnapshot:
@@ -175,6 +189,34 @@ class SqliteLibraryRepository:
             artists=tuple(self._artist_rows()),
             tracks=tuple(self._track_rows()),
             years=group_by_year(albums),
+        )
+
+    def albums_without_cover(self) -> tuple[CoverlessAlbum, ...]:
+        rows = self._db.execute(
+            """
+            SELECT al.id, al.title, ar.name AS artist, t.path
+            FROM albums al
+            JOIN artists ar ON ar.id = al.album_artist_id
+            JOIN tracks t ON t.id = (
+                SELECT t2.id
+                FROM tracks t2
+                WHERE t2.album_id = al.id
+                ORDER BY t2.disc_no IS NULL, t2.disc_no,
+                         t2.track_no IS NULL, t2.track_no, t2.title
+                LIMIT 1
+            )
+            WHERE al.cover_path IS NULL AND al.cover_checked = 0
+            ORDER BY ar.sort_name, al.year, al.title
+            """
+        )
+        return tuple(
+            CoverlessAlbum(
+                id=int(row["id"]),
+                title=row["title"],
+                artist=row["artist"],
+                sample_path=row["path"],
+            )
+            for row in rows
         )
 
     # --------------------------------------------------------------- internos
@@ -207,9 +249,11 @@ class SqliteLibraryRepository:
         )
         return int(cursor.lastrowid), True
 
-    def _album_id(self, title: str, artist_id: int, year: int | None) -> tuple[int, bool]:
+    def _album_id(
+        self, title: str, artist_id: int, year: int | None, cover_path: str | None
+    ) -> tuple[int, bool]:
         row = self._db.execute(
-            "SELECT id, year FROM albums WHERE album_artist_id = ? AND title = ?",
+            "SELECT id, year, cover_path FROM albums WHERE album_artist_id = ? AND title = ?",
             (artist_id, title),
         ).fetchone()
 
@@ -218,11 +262,21 @@ class SqliteLibraryRepository:
             # sólo una pista trae el tag y no queremos partir el álbum en dos.
             if row["year"] is None and year is not None:
                 self._db.execute("UPDATE albums SET year = ? WHERE id = ?", (year, row["id"]))
+            # Sólo se completa una portada faltante: una pista agregada
+            # después no puede pisar la que el usuario ya está viendo.
+            if cover_path and row["cover_path"] != cover_path:
+                self._db.execute(
+                    "UPDATE albums SET cover_path = ?, cover_checked = 1 WHERE id = ?",
+                    (cover_path, row["id"]),
+                )
             return int(row["id"]), False
 
         cursor = self._db.execute(
-            "INSERT INTO albums (title, year, album_artist_id) VALUES (?, ?, ?)",
-            (title, year, artist_id),
+            """
+            INSERT INTO albums (title, year, album_artist_id, cover_path, cover_checked)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (title, year, artist_id, cover_path, 1 if cover_path else 0),
         )
         return int(cursor.lastrowid), True
 

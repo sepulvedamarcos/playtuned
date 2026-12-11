@@ -157,6 +157,7 @@ async def build_app(page: ft.Page) -> None:
     scanner = page.run_task(
         scanner_loop,
         database=paths.database,
+        covers_dir=paths.covers_dir,
         roots=lambda: settings_box["settings"].music_roots,
         interval_s=settings_box["settings"].rescan_interval_s,
         mailbox=mailbox,

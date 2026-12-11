@@ -28,7 +28,7 @@ PlayTuned es una reescritura de un reproductor anterior que el autor hizo en Gam
 - **Detección de la carpeta de música según el sistema operativo.** En Linux lee `XDG_MUSIC_DIR` desde `user-dirs.dirs`, así que carpetas localizadas como `~/Música` se resuelven correctamente. En Windows usa `%USERPROFILE%\Music`.
 - **Un dominio sin imports de framework.** Los modelos y los puertos son Python puro. Flet, SQLite y mutagen viven solo en las capas externas.
 - **Una regla de dependencia ejecutable.** `tests/test_architecture.py` y las reglas `banned-api` de ruff hacen fallar el chequeo de lint si el dominio empieza a importar la interfaz o la base de datos.
-- **Diseñado para indexar en segundo plano.** El pipeline emite eventos de escaneo (`ScanStarted`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, `ScanFinished`). La interfaz se está conectando para consumirlos y dibujar álbumes y artistas a medida que aparecen.
+- **Diseñado para indexar en segundo plano.** El pipeline emite eventos de escaneo (`ScanStarted`, `ArtistIndexed`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, `ScanFinished`). La interfaz los consume y dibuja artistas, álbumes y pistas a medida que aparecen.
 - **Reconciliación incremental.** El escáner compara `mtime` y tamaño de archivo contra la base, agrega archivos nuevos y elimina entradas que ya no existen. El paso de descubrimiento está diseñado para 18.000 archivos en menos de un segundo.
 - **Simple a propósito.** Una barra de reproducción fija, cuatro pestañas, un archivo TOML, sin plugins, sin telemetría y sin llamadas de red.
 
@@ -55,12 +55,12 @@ src/main.py                  punto de entrada, sin lógica
 src/playtuned/domain/        modelos inmutables, puertos, eventos de dominio
 src/playtuned/application/   casos de uso: descubrimiento y orquestación del escaneo
 src/playtuned/bootstrap/     detección de SO, rutas por usuario, configuración TOML
-src/playtuned/adapters/      SQLite, metadatos con mutagen, datos de prueba
+src/playtuned/adapters/      SQLite, metadatos con mutagen, caché de portadas, datos de prueba
 src/playtuned/ui/            shell de Flet, vistas, widgets, composition root
 tests/                       suite de pytest
 ```
 
-- **Puertos y adaptadores.** `LibraryQueryPort`, `LibraryWritePort` y `MetadataPort` son los contratos. SQLite y mutagen los implementan sin que la interfaz ni los casos de uso lo sepan.
+- **Puertos y adaptadores.** `LibraryQueryPort`, `LibraryWritePort`, `MetadataPort` y `CoverStorePort` son los contratos. SQLite, mutagen y la caché de archivos los implementan sin que la interfaz ni los casos de uso lo sepan.
 - **Casos de uso fuera de la interfaz.** `application/scan_library.py` orquesta descubrimiento, lectura de etiquetas, upserts y limpieza sin importar Flet ni SQLite.
 - **Un único composition root.** `ui/app.py` conecta bootstrap, adaptadores y vistas. Cambiar el backend de la biblioteca es un cambio de un solo archivo.
 - **Una instantánea por render.** `LibrarySnapshot` lleva álbumes, artistas, canciones y grupos por año juntos, así la interfaz no ejecuta N consultas al recorrer las pestañas.
@@ -81,14 +81,14 @@ tests/                       suite de pytest
 - **Indexador incremental.** Un recorrido que solo usa `stat` compara `mtime` y tamaño contra la base, lee etiquetas solo para archivos nuevos o modificados y elimina rutas que ya no existen. Medido en unos 0,8 s para 18.011 archivos en disco local.
 - **Repositorio SQLite.** Modo WAL, claves foráneas, rutas únicas, artistas y álbumes deduplicados, y una instantánea por render.
 - **Lector de etiquetas.** Mutagen cubre MP3, FLAC, OGG/Opus, M4A/AAC, WAV, WMA y AIFF; los archivos ilegibles se omiten en lugar de cortar el escaneo.
-- **Eventos de dominio.** `ScanStarted`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress` y `ScanFinished` describen la indexación sin depender de Flet.
+- **Caché de carátulas embebidas.** El primer archivo escaneado de cada álbum entrega su imagen embebida (ID3 `APIC`, imágenes de FLAC, `covr` de MP4, bloques de imagen de Ogg Vorbis), recortada a un JPEG de 300×300 en el directorio de caché del usuario. Las carátulas ya guardadas se reutilizan sin volver a abrir ni achicar la imagen, y los álbumes indexados antes de esta función se completan en el siguiente barrido.
+- **Eventos de dominio.** `ScanStarted`, `ArtistIndexed`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress` y `ScanFinished` describen la indexación sin depender de Flet.
 - **Render progresivo.** Un hilo de fondo escanea y publica eventos en un buzón; la interfaz lo drena por lotes y redibuja las pestañas a medida que aparecen álbumes y pistas.
 - **Panel de configuración interno.** Una capa lateral derecha con dos pestañas: tema (modo y color de acento) y carpetas de la biblioteca (agregar, elegir, quitar, reescanear). Los cambios se guardan en TOML.
 - Suite de pruebas para bootstrap, SQLite, el escáner, descubrimiento, widgets, el panel de configuración y la regla de dependencia.
 
 ### En desarrollo
 
-- Extracción de carátulas y caché de 300×300 en el directorio de caché del usuario.
 - Motor de audio con `flet_audio`: reproducir, pausar, buscar, volumen y cola.
 - Ventana de listas de reproducción sobre la barra del reproductor.
 

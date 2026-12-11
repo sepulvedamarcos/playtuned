@@ -52,7 +52,7 @@ class LibraryView:
         )
 
         self._artist_ids: set[int] = set()
-        self._album_ids: set[int] = set()
+        self._album_positions: dict[int, int] = {}
         self._track_ids: set[int] = set()
 
     # ------------------------------------------------------------- incremental
@@ -65,10 +65,18 @@ class LibraryView:
         return True
 
     def add_album(self, album: AlbumSummary) -> bool:
-        if album.id in self._album_ids:
-            return False
-        self._album_ids.add(album.id)
-        _append(self.albums_grid, "albums-empty", album_card(album))
+        """Agrega el álbum o reemplaza su tarjeta si ya estaba.
+
+        Reemplazar es lo que permite que una carátula recuperada para un álbum
+        ya dibujado aparezca sin reconstruir la grilla entera.
+        """
+        card = album_card(album)
+        position = self._album_positions.get(album.id)
+        if position is None:
+            _append(self.albums_grid, "albums-empty", card)
+            self._album_positions[album.id] = len(self.albums_grid.controls) - 1
+        else:
+            self.albums_grid.controls[position] = card
         return True
 
     def add_track(self, track: TrackSummary) -> bool:
@@ -88,7 +96,7 @@ class LibraryView:
         álbumes que cambiaron de año, conteos finales.
         """
         self._artist_ids = {artist.id for artist in snapshot.artists}
-        self._album_ids = {album.id for album in snapshot.albums}
+        self._album_positions = {album.id: index for index, album in enumerate(snapshot.albums)}
         self._track_ids = {track.id for track in snapshot.tracks}
 
         self.artists_grid.controls = [artist_card(artist) for artist in snapshot.artists] or [
