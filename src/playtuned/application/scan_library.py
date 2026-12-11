@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from playtuned.application.covers import CoverCollector
 from playtuned.application.discovery import DiscoveredFile, discover_audio_files
 from playtuned.domain.events import (
     AlbumIndexed,
@@ -29,7 +30,7 @@ from playtuned.domain.events import (
     ScanStarted,
     TrackIndexed,
 )
-from playtuned.domain.ports import LibraryWritePort, MetadataPort
+from playtuned.domain.ports import CoverStorePort, LibraryWritePort, MetadataPort
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ class ScanSummary:
     removed: int = 0
     failed: int = 0
     duration_s: float = 0.0
+    covers: int = 0
 
 
 class ScanLibrary:
@@ -52,12 +54,18 @@ class ScanLibrary:
         library: LibraryWritePort,
         emit: EventSink,
         *,
+        covers: CoverStorePort | None = None,
         progress_every: int = 100,
     ) -> None:
         self._metadata = metadata
         self._library = library
         self._emit = emit
         self._progress_every = max(progress_every, 1)
+        self._covers = (
+            CoverCollector(metadata=metadata, library=library, store=covers, emit=emit)
+            if covers is not None
+            else None
+        )
 
     def run(self, root: Path) -> ScanSummary:
         started = time.monotonic()
@@ -90,20 +98,26 @@ class ScanLibrary:
         self._emit(ScanProgress(processed=len(files), total=len(files)))
 
         removed = self._library.prune(root_id, {item.path for item in files})
+        # Después de podar: las portadas de álbumes que ya no existen no se
+        # buscan. Antes de terminar, para que las carátulas aparezcan en el
+        # mismo barrido en que se recuperan.
+        covers = self._covers.backfill() if self._covers is not None else 0
         summary = ScanSummary(
             added=added,
             updated=updated,
             removed=removed,
             failed=failed,
             duration_s=round(time.monotonic() - started, 2),
+            covers=covers,
         )
 
         log.info(
-            "barrido de %s: +%d ~%d -%d (%d fallos) en %.2fs",
+            "barrido de %s: +%d ~%d -%d +%d portadas (%d fallos) en %.2fs",
             root,
             summary.added,
             summary.updated,
             summary.removed,
+            summary.covers,
             summary.failed,
             summary.duration_s,
         )
@@ -114,6 +128,7 @@ class ScanLibrary:
                 removed=summary.removed,
                 failed=summary.failed,
                 duration_s=summary.duration_s,
+                covers=summary.covers,
             )
         )
         return summary
@@ -124,8 +139,15 @@ class ScanLibrary:
         if metadata is None:
             return False
 
+        cover_path = None
+        if self._covers is not None:
+            try:
+                cover_path = self._covers.for_metadata(metadata)
+            except Exception:  # una portada rara no puede cortar el barrido
+                log.exception("no se pudo resolver la portada de %s", path)
+
         try:
-            result = self._library.upsert(metadata, root_id)
+            result = self._library.upsert(metadata, root_id, cover_path)
         except Exception:  # un archivo raro no puede cortar el barrido entero
             log.exception("no se pudo guardar %s", path)
             return False

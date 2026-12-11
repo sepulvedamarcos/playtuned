@@ -27,12 +27,13 @@ def _track(track_id: int) -> TrackSummary:
     )
 
 
-def _album(album_id: int, year: int | None = 2020) -> AlbumSummary:
+def _album(album_id: int, year: int | None = 2020, cover_path: str | None = None) -> AlbumSummary:
     return AlbumSummary(
         id=album_id,
         title=f"Álbum {album_id}",
         artist="Artista",
         year=year,
+        cover_path=cover_path,
         track_count=1,
     )
 
@@ -72,6 +73,19 @@ def test_each_collection_grows_independently() -> None:
     assert view.artists_grid.controls[0].key == "artist-1"
     assert view.albums_grid.controls[0].key == "album-1"
     assert view.tracks_list.controls[0].key == "track-1"
+
+
+def test_an_arriving_cover_replaces_the_existing_album_card() -> None:
+    view = LibraryView()
+    view.add_album(_album(1))
+
+    view.add_album(_album(1, cover_path="/caché/a.jpg"))
+
+    assert len(view.albums_grid.controls) == 1
+    card = view.albums_grid.controls[0]
+    cover = card.content.controls[0]
+    assert isinstance(cover, ft.Image)
+    assert cover.src == "/caché/a.jpg"
 
 
 def test_reload_replaces_incremental_state() -> None:

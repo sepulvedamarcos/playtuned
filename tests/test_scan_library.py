@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
+from playtuned.adapters.covers.file_store import FileCoverStore
 from playtuned.adapters.sqlite.connection import connect
 from playtuned.adapters.sqlite.library_repository import SqliteLibraryRepository
 from playtuned.adapters.sqlite.schema import ensure_schema
@@ -142,3 +145,83 @@ def test_hot_file_is_postponed_to_the_next_sweep(environment) -> None:
 
     assert summary.added == 0
     assert repository.snapshot().tracks == ()
+
+
+# ------------------------------------------------------------------ portadas
+
+
+class CoverReader(FakeReader):
+    """Igual que `FakeReader` pero devuelve una imagen embebida."""
+
+    def __init__(self, image: bytes | None) -> None:
+        self.image = image
+        self.extractions = 0
+
+    def cover(self, path: Path) -> bytes | None:
+        self.extractions += 1
+        return self.image
+
+
+def _image_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), (10, 20, 30)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _cover_scanner(
+    root: Path, reader: CoverReader
+) -> tuple[SqliteLibraryRepository, list[LibraryEvent], ScanLibrary, FileCoverStore]:
+    connection = connect(":memory:")
+    ensure_schema(connection)
+    repository = SqliteLibraryRepository(connection)
+    events: list[LibraryEvent] = []
+    store = FileCoverStore(root / "covers")
+    scanner = ScanLibrary(reader, repository, events.append, covers=store)
+    return repository, events, scanner, store
+
+
+def test_two_tracks_of_the_same_album_extract_one_cover(tmp_path: Path) -> None:
+    reader = CoverReader(_image_bytes())
+    repository, events, scanner, _ = _cover_scanner(tmp_path, reader)
+    _audio_file(tmp_path, "01.mp3")
+    _audio_file(tmp_path, "02.mp3")
+
+    summary = scanner.run(tmp_path)
+
+    album = repository.snapshot().albums[0]
+    assert album.cover_path is not None
+    assert Path(album.cover_path).is_file()
+    assert reader.extractions == 1
+    assert summary.covers == 0
+    assert isinstance(events[-1], ScanFinished)
+    assert events[-1].covers == 0
+
+
+def test_backfill_covers_albums_indexed_before_the_feature(tmp_path: Path) -> None:
+    reader = CoverReader(_image_bytes())
+    repository, events, scanner, _ = _cover_scanner(tmp_path, reader)
+    file = _audio_file(tmp_path, "01.mp3")
+    root_id = repository.ensure_root(tmp_path)
+    repository.upsert(reader.read(file), root_id)  # type: ignore[arg-type]
+
+    summary = scanner.run(tmp_path)
+
+    album = repository.snapshot().albums[0]
+    assert summary.covers == 1
+    assert album.cover_path is not None
+    assert any(isinstance(event, AlbumIndexed) for event in events)
+
+
+def test_albums_without_art_are_checked_only_once(tmp_path: Path) -> None:
+    reader = CoverReader(None)
+    repository, _, scanner, _ = _cover_scanner(tmp_path, reader)
+    _audio_file(tmp_path, "01.mp3")
+
+    scanner.run(tmp_path)
+    extractions = reader.extractions
+
+    summary = scanner.run(tmp_path)
+
+    assert summary.covers == 0
+    assert reader.extractions == extractions
+    assert repository.snapshot().albums[0].cover_path is None

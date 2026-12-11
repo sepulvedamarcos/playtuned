@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS artists (
@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS albums (
     title           TEXT NOT NULL,
     year            INTEGER,
     album_artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE RESTRICT,
-    cover_path      TEXT
+    cover_path      TEXT,
+    -- 1 cuando ya se buscó portada y el álbum no tiene imagen embebida. Evita
+    -- reabrir una pista de cada álbum sin carátula en cada barrido.
+    cover_checked   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_albums ON albums(album_artist_id, title);
@@ -66,10 +69,22 @@ CREATE INDEX IF NOT EXISTS ix_tracks_root   ON tracks(library_root_id);
 
 
 def ensure_schema(connection: sqlite3.Connection) -> None:
-    """Crea el esquema si falta y registra la versión."""
+    """Crea el esquema si falta, migra lo viejo y registra la versión."""
     connection.executescript(_SCHEMA)
+    _migrate(connection)
     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     connection.commit()
+
+
+def _migrate(connection: sqlite3.Connection) -> None:
+    """`CREATE TABLE IF NOT EXISTS` no toca tablas viejas: hay que migrarlas.
+
+    Se mira el esquema real y no `user_version` para que la migración sea
+    idempotente aunque alguien haya tocado el PRAGMA a mano.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(albums)")}
+    if "cover_checked" not in columns:
+        connection.execute("ALTER TABLE albums ADD COLUMN cover_checked INTEGER NOT NULL DEFAULT 0")
 
 
 def schema_version(connection: sqlite3.Connection) -> int:

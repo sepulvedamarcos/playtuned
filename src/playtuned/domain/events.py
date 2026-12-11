@@ -45,6 +45,8 @@ class ScanFinished:
     removed: int
     failed: int
     duration_s: float
+    #: Portadas recuperadas para álbumes viejos que quedaron sin carátula.
+    covers: int = 0
 
 
 LibraryEvent = (

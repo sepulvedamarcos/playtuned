@@ -28,7 +28,7 @@ PlayTuned is a rewrite of an older player the author built in Gambas3, rebuilt w
 - **OS-aware music folder detection.** On Linux it reads `XDG_MUSIC_DIR` from `user-dirs.dirs`, so localized folders such as `~/Música` resolve correctly. On Windows it uses `%USERPROFILE%\Music`.
 - **A domain with no framework imports.** Models and ports are plain Python. Flet, SQLite, and mutagen live only in the outer layers.
 - **An executable dependency rule.** `tests/test_architecture.py` and ruff's `banned-api` rules fail the lint check if the domain starts importing the UI or the database.
-- **Designed for background indexing.** The pipeline emits scan events (`ScanStarted`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, `ScanFinished`). The UI is being wired to consume them and draw albums and artists as they appear.
+- **Designed for background indexing.** The pipeline emits scan events (`ScanStarted`, `ArtistIndexed`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, `ScanFinished`). The UI consumes them and draws artists, albums, and tracks as they appear.
 - **Incremental reconciliation.** The scanner compares `mtime` and file size against the database, adds new files, and removes entries that no longer exist. The discovery pass is designed for 18,000 files in under a second.
 - **Simple on purpose.** A fixed player bar, four library tabs, one TOML file, no plugins, no telemetry, no network calls.
 
@@ -55,12 +55,12 @@ src/main.py                  entry point, no logic
 src/playtuned/domain/        frozen models, ports, domain events
 src/playtuned/application/   use cases: discovery and scan orchestration
 src/playtuned/bootstrap/     OS detection, per-user paths, TOML settings
-src/playtuned/adapters/      SQLite, mutagen metadata, demo fixtures for tests
+src/playtuned/adapters/      SQLite, mutagen metadata, cover cache, demo fixtures
 src/playtuned/ui/            Flet shell, views, widgets, composition root
 tests/                       pytest suite
 ```
 
-- **Ports and adapters.** `LibraryQueryPort`, `LibraryWritePort`, and `MetadataPort` are the contracts. SQLite and mutagen implement them without the UI or the use cases knowing.
+- **Ports and adapters.** `LibraryQueryPort`, `LibraryWritePort`, `MetadataPort`, and `CoverStorePort` are the contracts. SQLite, mutagen, and the file cache implement them without the UI or the use cases knowing.
 - **Use cases outside the UI.** `application/scan_library.py` orchestrates discovery, tag reads, upserts, and pruning without importing Flet or SQLite.
 - **Single composition root.** `ui/app.py` wires bootstrap, adapters, and views. Swapping the library backend is a one-file change.
 - **One snapshot per render.** `LibrarySnapshot` carries albums, artists, tracks, and year groups together, so the UI does not run N queries while walking tabs.
@@ -81,14 +81,14 @@ tests/                       pytest suite
 - **Incremental indexer.** A stat-only walk compares `mtime` and size against the database, reads tags only for new or changed files, and prunes paths that no longer exist. Measured at about 0.8 s for 18,011 files on a local disk.
 - **SQLite repository.** WAL mode, foreign keys, unique paths, deduplicated artists and albums, and one snapshot per render.
 - **Tag reader.** Mutagen handles MP3, FLAC, OGG/Opus, M4A/AAC, WAV, WMA, and AIFF; unreadable files are skipped instead of aborting the scan.
-- **Domain events.** `ScanStarted`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, and `ScanFinished` describe indexing without depending on Flet.
+- **Embedded cover cache.** The first scanned file of each album yields its embedded art (ID3 `APIC`, FLAC pictures, MP4 `covr`, Ogg Vorbis picture blocks), cropped to a 300×300 JPEG under the user cache directory. Covers already on disk are reused without opening or resizing the image again, and albums indexed before the feature are backfilled on the next sweep.
+- **Domain events.** `ScanStarted`, `ArtistIndexed`, `TrackIndexed`, `AlbumIndexed`, `ScanProgress`, and `ScanFinished` describe indexing without depending on Flet.
 - **Progressive rendering.** A background thread scans and publishes events to a mailbox; the UI drains it in batches and redraws the tabs as albums and tracks appear.
 - **In-app settings panel.** A right-side overlay with two tabs: theme (mode and accent color) and library roots (add, browse, remove, rescan). Changes are persisted to TOML.
 - Test suite for bootstrap, SQLite, the scanner, discovery, widgets, the settings panel, and the dependency rule.
 
 ### In development
 
-- Cover extraction and a 300×300 cache in the user cache directory.
 - Audio engine with `flet_audio`: play, pause, seek, volume, queue.
 - Playlists window over the player bar.
 
